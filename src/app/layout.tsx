@@ -1,0 +1,25 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
+import { ChatWidget } from "@/components/chat/ChatWidget";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "Smart Waste Collection & Recycling Platform",
+  description: "Book waste pickups, track recycling, and pay online.",
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body className="min-h-screen font-sans antialiased">
+        <Navbar />
+        <main>{children}</main>
+        <Footer />
+        <ChatWidget />
+      </body>
+    </html>
+  );
+}
