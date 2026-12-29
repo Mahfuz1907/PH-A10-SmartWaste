@@ -1,11 +1,32 @@
+import { CtaBannerSection } from "@/components/home/CtaBannerSection";
+import { HeroSection } from "@/components/home/HeroSection";
+import { HowItWorksSection } from "@/components/home/HowItWorksSection";
+import { ImpactStatsSection } from "@/components/home/ImpactStatsSection";
+import { RecyclingAwarenessSection } from "@/components/home/RecyclingAwarenessSection";
+import { WhyChooseUsSection } from "@/components/home/WhyChooseUsSection";
+
 export default function HomePage() {
   return (
-    <section className="container py-16">
-      <h1 className="text-4xl font-bold">Smart Waste Collection &amp; Recycling</h1>
-      <p className="mt-4 text-muted-foreground">
-        Placeholder home page. Book a pickup, explore waste categories, and track recycling —
-        full business logic coming soon.
-      </p>
-    </section>
+    <>
+      {/* Section 1: Hero */}
+      <HeroSection />
+
+      {/* Section 2: placeholder (to be implemented) */}
+
+      {/* Section 3: Why Choose Us */}
+      <WhyChooseUsSection />
+
+      {/* Section 4: How It Works */}
+      <HowItWorksSection />
+
+      {/* Section 5: Recycling Awareness */}
+      <RecyclingAwarenessSection />
+
+      {/* Section 6: Impact / Stats Counter */}
+      <ImpactStatsSection />
+
+      {/* Section 6: Final CTA Banner */}
+      <CtaBannerSection />
+    </>
   );
 }
