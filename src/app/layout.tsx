@@ -7,7 +7,10 @@ import { ChatWidget } from "@/components/chat/ChatWidget";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Smart Waste Collection & Recycling Platform",
+  title: {
+    default: "Smart Waste Collection & Recycling Platform",
+    template: "%s | Smart Waste Collection & Recycling Platform",
+  },
   description: "Book waste pickups, track recycling, and pay online.",
 };
 

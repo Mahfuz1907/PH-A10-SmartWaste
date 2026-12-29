@@ -16,10 +16,17 @@ import {
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { signUp, signIn } from "@/lib/auth-client";
+import { useRouter } from "next/navigation";
 
 interface RegisterValues {
   name: string;
@@ -69,7 +76,11 @@ function validateRegister(values: RegisterValues): RegisterErrors {
   const phoneDigits = values.phone.replace(/\D/g, "");
   if (!values.phone.trim()) {
     errors.phone = "Phone number is required.";
-  } else if (!PHONE_PATTERN.test(values.phone.trim()) || phoneDigits.length < 7 || phoneDigits.length > 15) {
+  } else if (
+    !PHONE_PATTERN.test(values.phone.trim()) ||
+    phoneDigits.length < 7 ||
+    phoneDigits.length > 15
+  ) {
     errors.phone = "Enter a valid phone number.";
   }
 
@@ -79,7 +90,12 @@ function validateRegister(values: RegisterValues): RegisterErrors {
 /** Google "G" logo (Lucide has no Google brand icon). */
 function GoogleIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+    >
       <path
         fill="#4285F4"
         d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
@@ -101,6 +117,7 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 export default function RegisterPage() {
+  const router = useRouter();
   const [values, setValues] = useState<RegisterValues>(INITIAL_VALUES);
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [formStatus, setFormStatus] = useState<FormStatus>(null);
@@ -135,41 +152,92 @@ export default function RegisterPage() {
     setIsLoading(true);
 
     try {
-      // TODO: Integrate Better Auth sign-up here
-      // e.g. await authClient.signUp.email({ name, email, password, callbackURL: "/dashboard" })
-      //      plus the phone number as an additional field, then setToken(...) on success.
-      // No role selector is shown on purpose — new accounts default to the "customer" role.
-      await new Promise((resolve) => setTimeout(resolve, 800)); // placeholder latency
+      // Demo only: log the submitted data to the browser console.
+      // TODO: remove this console.log (especially the password) before production.
+      const formData = {
+        name: values.name.trim(),
+        email: values.email.trim(),
+        password: values.password,
+        phone: values.phone.trim(),
+        role: "customer",
+      };
+      console.log("Register form data:", formData);
+
+      // Better Auth email sign-up. `phone` is an additional field (see
+      // src/lib/auth.ts); `role` is server-controlled (input: false, defaults
+      // to "customer"), so it is intentionally not sent from the client.
+      const { data, error } = await signUp.email({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+        phone: formData.phone,
+        role: "customer",
+      });
+
+      if (error) {
+        const alreadyExists =
+          error.code === "USER_ALREADY_EXISTS" ||
+          /already exists/i.test(error.message ?? "");
+        setFormStatus({
+          type: "error",
+          message: alreadyExists
+            ? "An account with this email already exists. Try logging in instead."
+            : error.message || "Registration failed. Please try again.",
+        });
+        return;
+      }
 
       setFormStatus({
         type: "success",
-        message:
-          "Registration successful (demo placeholder — Better Auth sign-up is not wired yet). You can now head to Login.",
+        message: "Registration successful! You can now head to Login.",
       });
       setValues((prev) => ({ ...prev, password: "" }));
-    } catch {
+
+      if (data) {
+        router.push("/dashboard");
+      }
+    } catch (submitError) {
+      console.error("Sign-up failed:", submitError);
       setFormStatus({
         type: "error",
-        message: "Something went wrong while creating your account. Please try again.",
+        message:
+          "Something went wrong while creating your account. Please try again.",
       });
     } finally {
       setIsLoading(false);
     }
   }
 
-  function handleGoogleSignIn() {
+  async function handleGoogleSignIn() {
+    console.log("Google sign in button clicked");
     if (isLoading) return;
 
     // TODO: Integrate Better Auth Google social sign-in here
     // e.g. await authClient.signIn.social({ provider: "google", callbackURL: "/dashboard" })
+
+    const data = await signIn.social({
+      provider: "google",
+    });
+
+    if (data) {
+      setFormStatus({
+        type: "success",
+        message: "Registration successful! You can now head to Login.",
+      });
+      router.push("/dashboard");
+    }
+
     setFormStatus({
       type: "error",
-      message: "Google sign-up is not wired yet — Better Auth integration coming soon.",
+      message:
+        "Google sign-up is not wired yet — Better Auth integration coming soon.",
     });
   }
 
   const fieldErrorClass = (field: keyof RegisterValues) =>
-    errors[field] ? "border-destructive focus-visible:ring-destructive" : undefined;
+    errors[field]
+      ? "border-destructive focus-visible:ring-destructive"
+      : undefined;
 
   return (
     <section className="container flex justify-center px-4 py-10 sm:py-16">
@@ -178,7 +246,9 @@ export default function RegisterPage() {
           <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm">
             <Leaf className="h-6 w-6" aria-hidden="true" />
           </span>
-          <h1 className="text-2xl font-bold tracking-tight">Create your account</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            Create your account
+          </h1>
           <CardDescription>
             Join Smart Waste Platform to book pickups and track recycling.
           </CardDescription>
@@ -191,7 +261,7 @@ export default function RegisterPage() {
               className={cn(
                 "mb-5",
                 formStatus.type === "success" &&
-                  "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 [&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400"
+                  "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 [&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400",
               )}
             >
               {formStatus.type === "error" ? (
@@ -199,7 +269,11 @@ export default function RegisterPage() {
               ) : (
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               )}
-              <AlertTitle>{formStatus.type === "error" ? "Registration failed" : "Success"}</AlertTitle>
+              <AlertTitle>
+                {formStatus.type === "error"
+                  ? "Registration failed"
+                  : "Success"}
+              </AlertTitle>
               <AlertDescription>{formStatus.message}</AlertDescription>
             </Alert>
           ) : null}
@@ -274,7 +348,9 @@ export default function RegisterPage() {
                   onChange={handleChange}
                   disabled={isLoading}
                   aria-invalid={Boolean(errors.password)}
-                  aria-describedby={errors.password ? "password-error" : "password-hint"}
+                  aria-describedby={
+                    errors.password ? "password-error" : "password-hint"
+                  }
                   className={cn("pr-10", fieldErrorClass("password"))}
                 />
                 <button
@@ -339,7 +415,10 @@ export default function RegisterPage() {
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    className="mr-2 h-4 w-4 animate-spin"
+                    aria-hidden="true"
+                  />
                   Creating account…
                 </>
               ) : (
@@ -353,7 +432,9 @@ export default function RegisterPage() {
               <span className="w-full border-t" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+              <span className="bg-card px-2 text-muted-foreground">
+                Or continue with
+              </span>
             </div>
           </div>
 

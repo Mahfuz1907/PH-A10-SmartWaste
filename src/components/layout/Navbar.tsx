@@ -34,8 +34,14 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { useAuth } from "@/hooks/use-auth";
-import { getDashboardPath, type SessionUser } from "@/lib/auth-client";
+import {
+  clearToken,
+  getDashboardPath,
+  signOut,
+  useSession,
+  type SessionUser,
+  type UserRole,
+} from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 interface NavLink {
@@ -54,8 +60,8 @@ const NAV_LINKS: NavLink[] = [
 
 export interface NavbarProps {
   /**
-   * Controlled user override (e.g. from a server layout / future auth provider).
-   * When `undefined`, the navbar reads the session via `useAuth()`.
+   * Controlled user override (e.g. from a server layout / tests).
+   * When `undefined`, the navbar reads the session via Better Auth's `useSession()`.
    */
   user?: SessionUser | null;
   /** Controlled sign-out handler. Defaults to the auth client's `signOut`. */
@@ -83,6 +89,13 @@ function formatRole(role?: string): string {
   return role.charAt(0).toUpperCase() + role.slice(1).toLowerCase();
 }
 
+/** Normalize a Better Auth session role to our app roles (defaults to customer). */
+function normalizeRole(role?: string | null): UserRole {
+  const normalized = role?.toLowerCase();
+  if (normalized === "admin" || normalized === "operator") return normalized;
+  return "customer";
+}
+
 function Brand({ onClick }: { onClick?: () => void }) {
   return (
     <Link
@@ -105,7 +118,13 @@ function Brand({ onClick }: { onClick?: () => void }) {
   );
 }
 
-function UserAvatar({ user, className }: { user: SessionUser; className?: string }) {
+function UserAvatar({
+  user,
+  className,
+}: {
+  user: SessionUser;
+  className?: string;
+}) {
   const avatarSrc = user.avatarUrl || user.image;
 
   return (
@@ -119,10 +138,21 @@ function UserAvatar({ user, className }: { user: SessionUser; className?: string
 export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user: hookUser, isLoading: authLoading, signOut } = useAuth();
+  const { data: session, isPending } = useSession();
 
-  const user = controlledUser !== undefined ? controlledUser : hookUser;
-  const isLoading = controlledUser !== undefined ? false : authLoading;
+  const sessionUser: SessionUser | null = session?.user
+    ? {
+        id: session.user.id,
+        name: session.user.name ?? undefined,
+        email: session.user.email ?? undefined,
+        role: normalizeRole(session.user.role),
+        image: session.user.image ?? undefined,
+        avatarUrl: session.user.image ?? undefined,
+      }
+    : null;
+
+  const user = controlledUser !== undefined ? controlledUser : sessionUser;
+  const isLoading = controlledUser !== undefined ? false : isPending;
   const isLoggedIn = Boolean(user);
 
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -149,7 +179,10 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
   }, [pathname]);
 
   const dashboardHref = getDashboardPath(user?.role);
-  const profileHref = user?.role === "customer" ? "/dashboard/profile" : dashboardHref;
+  const profileHref =
+    normalizeRole(user?.role) === "customer"
+      ? "/dashboard/profile"
+      : dashboardHref;
 
   function isActiveLink(href: string): boolean {
     if (href === "/") return pathname === "/";
@@ -158,15 +191,20 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
   }
 
   async function handleSignOut() {
+    console.log("logout button clicked");
     try {
       if (onSignOut) {
         await onSignOut();
       } else {
-        await signOut();
+        const { error } = await signOut();
+        clearToken();
+        if (error) throw error;
       }
+    } catch (signOutError) {
+      console.error("Logout failed:", signOutError);
     } finally {
       setMobileOpen(false);
-      router.push("/");
+      router.push("/login");
       router.refresh();
     }
   }
@@ -174,20 +212,22 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
   const desktopLinkClass = (href: string) =>
     cn(
       "rounded-full px-3.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-emerald-600/10 hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-emerald-300",
-      isActiveLink(href) && "bg-emerald-600/10 text-emerald-800 dark:text-emerald-300"
+      isActiveLink(href) &&
+        "bg-emerald-600/10 text-emerald-800 dark:text-emerald-300",
     );
 
   const mobileLinkClass = (href: string) =>
     cn(
       "flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium text-foreground transition-colors hover:bg-emerald-600/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      isActiveLink(href) && "bg-emerald-600/10 text-emerald-800 dark:text-emerald-300"
+      isActiveLink(href) &&
+        "bg-emerald-600/10 text-emerald-800 dark:text-emerald-300",
     );
 
   return (
     <header
       className={cn(
         "sticky top-0 z-50 w-full border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70",
-        scrolled && "shadow-sm"
+        scrolled && "shadow-sm",
       )}
     >
       <div className="mx-auto grid h-16 w-full max-w-7xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 sm:px-6 lg:px-8">
@@ -197,7 +237,10 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
         </div>
 
         {/* Center: primary navigation (desktop) */}
-        <nav aria-label="Primary" className="hidden items-center gap-1 justify-self-center lg:flex">
+        <nav
+          aria-label="Primary"
+          className="hidden items-center gap-1 justify-self-center lg:flex"
+        >
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
@@ -214,12 +257,16 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
         <div className="flex items-center justify-end gap-2 justify-self-end">
           {isLoading ? (
             <div
-              className="hidden h-10 w-44 animate-pulse rounded-md bg-muted lg:block"
+              className="hidden h-10 w-44 animate-pulse rounded-md bg-muted md:block"
               aria-hidden="true"
             />
           ) : isLoggedIn && user ? (
-            <div className="hidden items-center gap-2 lg:flex">
-              <Button asChild variant="outline" className="gap-2 border-emerald-600/30 hover:bg-emerald-600/10">
+            <div className="hidden items-center gap-2 md:flex">
+              <Button
+                asChild
+                variant="outline"
+                className="gap-2 border-emerald-600/30 hover:bg-emerald-600/10"
+              >
                 <Link href={dashboardHref}>
                   <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
                   Dashboard
@@ -237,15 +284,22 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
                     <span className="hidden max-w-32 truncate text-sm font-medium xl:inline">
                       {getDisplayName(user)}
                     </span>
-                    <ChevronDown className="h-4 w-4 opacity-60" aria-hidden="true" />
+                    <ChevronDown
+                      className="h-4 w-4 opacity-60"
+                      aria-hidden="true"
+                    />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuLabel className="font-normal">
                     <div className="flex flex-col gap-0.5">
-                      <span className="truncate font-semibold">{getDisplayName(user)}</span>
+                      <span className="truncate font-semibold">
+                        {getDisplayName(user)}
+                      </span>
                       {user.email ? (
-                        <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {user.email}
+                        </span>
                       ) : null}
                       <span className="text-xs capitalize text-muted-foreground">
                         {formatRole(user.role)}
@@ -280,7 +334,7 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
               </DropdownMenu>
             </div>
           ) : (
-            <div className="hidden items-center gap-2 lg:flex">
+            <div className="hidden items-center gap-2 md:flex">
               <Button asChild variant="ghost">
                 <Link href="/login">Login</Link>
               </Button>
@@ -314,11 +368,15 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
                   <Brand onClick={() => setMobileOpen(false)} />
                 </SheetTitle>
                 <SheetDescription className="sr-only">
-                  Navigation menu for the Smart Waste Collection and Recycling Platform.
+                  Navigation menu for the Smart Waste Collection and Recycling
+                  Platform.
                 </SheetDescription>
               </SheetHeader>
 
-              <nav aria-label="Mobile" className="flex flex-col gap-1 px-3 py-4">
+              <nav
+                aria-label="Mobile"
+                className="flex flex-col gap-1 px-3 py-4"
+              >
                 {NAV_LINKS.map((link) => {
                   const Icon = link.icon;
                   return (
@@ -327,9 +385,14 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
                       href={link.href}
                       onClick={() => setMobileOpen(false)}
                       className={mobileLinkClass(link.href)}
-                      aria-current={isActiveLink(link.href) ? "page" : undefined}
+                      aria-current={
+                        isActiveLink(link.href) ? "page" : undefined
+                      }
                     >
-                      <Icon className="h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                      <Icon
+                        className="h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400"
+                        aria-hidden="true"
+                      />
                       {link.label}
                     </Link>
                   );
@@ -340,9 +403,14 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
                     href={dashboardHref}
                     onClick={() => setMobileOpen(false)}
                     className={mobileLinkClass(dashboardHref)}
-                    aria-current={isActiveLink(dashboardHref) ? "page" : undefined}
+                    aria-current={
+                      isActiveLink(dashboardHref) ? "page" : undefined
+                    }
                   >
-                    <LayoutDashboard className="h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                    <LayoutDashboard
+                      className="h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400"
+                      aria-hidden="true"
+                    />
                     Dashboard
                   </Link>
                 ) : null}
@@ -350,15 +418,22 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
 
               <div className="mt-auto border-t px-5 py-4">
                 {isLoading ? (
-                  <div className="h-10 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
+                  <div
+                    className="h-10 w-full animate-pulse rounded-md bg-muted"
+                    aria-hidden="true"
+                  />
                 ) : isLoggedIn && user ? (
                   <div className="flex flex-col gap-4">
                     <div className="flex min-w-0 items-center gap-3">
                       <UserAvatar user={user} className="h-11 w-11" />
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{getDisplayName(user)}</p>
+                        <p className="truncate text-sm font-semibold">
+                          {getDisplayName(user)}
+                        </p>
                         {user.email ? (
-                          <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {user.email}
+                          </p>
                         ) : null}
                         <p className="text-xs capitalize text-muted-foreground">
                           {formatRole(user.role)}
@@ -366,8 +441,15 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
                       </div>
                     </div>
                     <div className="grid gap-2">
-                      <Button asChild variant="outline" className="w-full justify-start gap-2">
-                        <Link href={profileHref} onClick={() => setMobileOpen(false)}>
+                      <Button
+                        asChild
+                        variant="outline"
+                        className="w-full justify-start gap-2"
+                      >
+                        <Link
+                          href={profileHref}
+                          onClick={() => setMobileOpen(false)}
+                        >
                           <User className="h-4 w-4" aria-hidden="true" />
                           Profile
                         </Link>
@@ -388,7 +470,10 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
                       asChild
                       className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
                     >
-                      <Link href="/register" onClick={() => setMobileOpen(false)}>
+                      <Link
+                        href="/register"
+                        onClick={() => setMobileOpen(false)}
+                      >
                         Register
                       </Link>
                     </Button>

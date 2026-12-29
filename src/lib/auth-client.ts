@@ -1,13 +1,22 @@
-// Auth client placeholder.
-//
-// The production client will be Better Auth (BETTER_AUTH_URL / BETTER_AUTH_SECRET
-// in .env.example). Until that package is installed and configured, this module
-// provides the token-storage interface the rest of the app (src/lib/api.ts) expects:
-// `getToken()` returns the JWT sent as `Authorization: Bearer <token>` to Express.
+import { createAuthClient } from "better-auth/react";
+import { inferAdditionalFields } from "better-auth/client/plugins";
+// Type-only import: `auth` is server config (MongoClient, secrets) and must
+// never be bundled into the browser. `inferAdditionalFields` only needs its type.
+import type { auth } from "./auth";
+
+export const authClient = createAuthClient({
+  baseURL:
+    process.env.NEXT_PUBLIC_BETTER_AUTH_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (typeof window !== "undefined" ? window.location.origin : undefined),
+  plugins: [inferAdditionalFields<typeof auth>()],
+});
+
+export const { signIn, signUp, useSession, signOut } = authClient;
 
 const TOKEN_KEY = "smart-waste-token";
 
-/** Dispatched on same-tab login/logout so `useAuth()` consumers (e.g. Navbar) update instantly. */
+/** Dispatched on same-tab legacy JWT login/logout so token-based consumers update instantly. */
 export const AUTH_CHANGED_EVENT = "smart-waste-auth-changed";
 
 export type UserRole = "customer" | "operator" | "admin";
@@ -60,10 +69,16 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 
   try {
     const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const padded = base64.padEnd(
+      base64.length + ((4 - (base64.length % 4)) % 4),
+      "=",
+    );
     const binary = atob(padded);
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<
+      string,
+      unknown
+    >;
   } catch {
     return null;
   }
@@ -115,7 +130,10 @@ export function getSession(): { user: SessionUser } | null {
 
   return {
     user: {
-      id: typeof idValue === "string" || typeof idValue === "number" ? String(idValue) : "unknown",
+      id:
+        typeof idValue === "string" || typeof idValue === "number"
+          ? String(idValue)
+          : "unknown",
       name: typeof payload.name === "string" ? payload.name : undefined,
       email: typeof payload.email === "string" ? payload.email : undefined,
       role: normalizeRole(payload.role),
@@ -123,16 +141,4 @@ export function getSession(): { user: SessionUser } | null {
       image: typeof avatarValue === "string" ? avatarValue : undefined,
     },
   };
-}
-
-export async function signIn(): Promise<never> {
-  throw new Error("signIn is not implemented yet — wire up Better Auth here");
-}
-
-export async function signUp(): Promise<never> {
-  throw new Error("signUp is not implemented yet — wire up Better Auth here");
-}
-
-export async function signOut(): Promise<void> {
-  clearToken();
 }
