@@ -1,19 +1,22 @@
-const express = require('express');
-const cors = require('cors');
-require('dotenv').config({ path: process.env.DOTENV_PATH || undefined });
+const express = require("express");
+const cors = require("cors");
+require("dotenv").config({ path: process.env.DOTENV_PATH || undefined });
 
-const connectDB = require('./config/db');
-const routes = require('./routes');
-const { notFound, errorHandler } = require('./middleware/errorHandler');
+const connectDB = require("./config/db");
+const routes = require("./routes");
+const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
 
 // Middleware
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || process.env.FRONTEND_URL || 'http://localhost:3000',
+    origin:
+      process.env.CLIENT_URL ||
+      process.env.FRONTEND_URL ||
+      "http://localhost:3000",
     credentials: true,
-  })
+  }),
 );
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -21,7 +24,7 @@ app.use(express.urlencoded({ extended: true }));
 // Connect to MongoDB lazily (safe for Vercel serverless cold starts and for /api/health).
 // connectDB() caches its promise, so this runs once per instance.
 app.use(async (req, res, next) => {
-  if (req.path === '/health' || req.path === '/api/health') return next();
+  if (req.path === "/health" || req.path === "/api/health") return next();
   try {
     await connectDB();
     next();
@@ -31,7 +34,7 @@ app.use(async (req, res, next) => {
 });
 
 // Routes (includes GET /api/health -> { status: "ok" })
-app.use('/api', routes);
+app.use("/api", routes);
 
 // 404 + centralised error handling
 app.use(notFound);
@@ -42,8 +45,10 @@ app.use(errorHandler);
 if (require.main === module) {
   const PORT = process.env.PORT || 5000;
   connectDB()
-    .then(() => console.log('MongoDB connection attempted'))
-    .catch((error) => console.error('MongoDB connection failed:', error.message))
+    .then(() => console.log("MongoDB connection attempted"))
+    .catch((error) =>
+      console.error("MongoDB connection failed:", error.message),
+    )
     .finally(() => {
       app.listen(PORT, () => {
         console.log(`API server running on http://localhost:${PORT}`);

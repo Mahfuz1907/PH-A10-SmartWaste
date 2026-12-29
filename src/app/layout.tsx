@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body className="min-h-screen font-sans antialiased">
         <Navbar />
-        <main>{children}</main>
+        <main className="grow">{children}</main>
         <Footer />
         <ChatWidget />
       </body>

@@ -7,11 +7,66 @@
 
 const TOKEN_KEY = "smart-waste-token";
 
+/** Dispatched on same-tab login/logout so `useAuth()` consumers (e.g. Navbar) update instantly. */
+export const AUTH_CHANGED_EVENT = "smart-waste-auth-changed";
+
+export type UserRole = "customer" | "operator" | "admin";
+
 export interface SessionUser {
   id: string;
   name?: string;
   email?: string;
-  role?: "customer" | "operator" | "admin";
+  role?: UserRole;
+  /** Preferred avatar field used by our API/models. */
+  avatarUrl?: string;
+  /** Alias used by Better Auth (`user.image`). */
+  image?: string;
+}
+
+function notifyAuthChanged(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+  } catch {
+    // ignore
+  }
+}
+
+function normalizeRole(role: unknown): UserRole {
+  const normalized = typeof role === "string" ? role.toLowerCase() : "";
+  if (normalized === "admin" || normalized === "operator") return normalized;
+  return "customer";
+}
+
+/** Role-based dashboard home used by the Navbar/sidebar links. */
+export function getDashboardPath(role?: string | null): string {
+  switch (normalizeRole(role)) {
+    case "admin":
+      return "/admin/dashboard";
+    case "operator":
+      return "/operator/dashboard";
+    default:
+      return "/dashboard";
+  }
+}
+
+/**
+ * Decode a JWT payload for display-only claims (name/email/role/avatar) in the UI.
+ * This is NOT verification — the Express API still verifies the token on every request.
+ */
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }
 
 export function getToken(): string | null {
@@ -30,6 +85,7 @@ export function setToken(token: string): void {
   } catch {
     // storage unavailable (private mode) — ignore for scaffold
   }
+  notifyAuthChanged();
 }
 
 export function clearToken(): void {
@@ -39,14 +95,34 @@ export function clearToken(): void {
   } catch {
     // ignore
   }
+  notifyAuthChanged();
 }
 
-/** Placeholder session check: returns null until Better Auth / JWT login is implemented. */
+/**
+ * Current session for UI display. Reads the stored JWT and surfaces its
+ * (unverified) display claims; swap this body for Better Auth's
+ * `getSession()` when that integration lands.
+ */
 export function getSession(): { user: SessionUser } | null {
   const token = getToken();
   if (!token) return null;
-  // TODO: verify/decode the token or call Better Auth `getSession()` here.
-  return { user: { id: "unknown" } };
+
+  const payload = decodeJwtPayload(token);
+  if (!payload) return { user: { id: "unknown" } };
+
+  const idValue = payload.sub ?? payload.id ?? payload._id;
+  const avatarValue = payload.avatarUrl ?? payload.image ?? payload.picture;
+
+  return {
+    user: {
+      id: typeof idValue === "string" || typeof idValue === "number" ? String(idValue) : "unknown",
+      name: typeof payload.name === "string" ? payload.name : undefined,
+      email: typeof payload.email === "string" ? payload.email : undefined,
+      role: normalizeRole(payload.role),
+      avatarUrl: typeof avatarValue === "string" ? avatarValue : undefined,
+      image: typeof avatarValue === "string" ? avatarValue : undefined,
+    },
+  };
 }
 
 export async function signIn(): Promise<never> {
