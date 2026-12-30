@@ -1,6 +1,14 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { Sidebar } from "@/components/layout/Sidebar";
+
+export const metadata: Metadata = {
+  title: {
+    default: "Dashboard",
+    template: "%s | Admin — Smart Waste",
+  },
+};
 
 const items = [
   { href: "/admin/dashboard", label: "Overview" },

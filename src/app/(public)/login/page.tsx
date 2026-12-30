@@ -145,6 +145,8 @@ export default function LoginPage() {
       });
 
       if (error || !data?.user) {
+        // TEMP: log the full error response while debugging login failures.
+        console.error("Login error response:", error);
         setFormStatus({
           type: "error",
           message: error?.message || "Invalid email or password. Please try again.",

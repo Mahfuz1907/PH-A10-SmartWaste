@@ -1,3 +1,11 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  // Absolute title: this page shares the admin layout's segment, so the
+  // admin template does not apply to it (the root template would otherwise).
+  title: { absolute: "Dashboard | Admin — Smart Waste" },
+};
+
 export default function AdminPage() {
   return (
     <section>

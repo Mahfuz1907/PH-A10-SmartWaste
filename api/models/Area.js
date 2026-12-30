@@ -1,14 +1,28 @@
-const mongoose = require('mongoose');
+import mongoose from "mongoose";
 
 const areaSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, unique: true, trim: true },
-    city: { type: String, trim: true },
-    district: { type: String, trim: true },
-    serviceCharge: { type: Number, default: 0, min: 0 },
-    isActive: { type: Boolean, default: true },
+    name: {
+      type: String,
+      required: [true, "Area name is required"],
+      trim: true,
+    },
+    city: {
+      type: String,
+      required: [true, "City (or district) is required"],
+      trim: true,
+    },
+    description: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
-module.exports = mongoose.models.Area || mongoose.model('Area', areaSchema);
+export default mongoose.models.Area || mongoose.model("Area", areaSchema);
