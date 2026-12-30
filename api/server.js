@@ -1,14 +1,16 @@
-const express = require("express");
-const cors = require("cors");
-require("dotenv").config({ path: process.env.DOTENV_PATH || undefined });
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import { fileURLToPath } from "url";
 
-const connectDB = require("./config/db");
-const routes = require("./routes");
-const { notFound, errorHandler } = require("./middleware/errorHandler");
+import connectDB from "./config/db.js";
+import routes from "./routes/index.js";
+import { notFound, errorHandler } from "./middleware/errorHandler.js";
+
+dotenv.config({ path: process.env.DOTENV_PATH || undefined });
 
 const app = express();
 
-// Middleware
 app.use(
   cors({
     origin:
@@ -21,8 +23,6 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Connect to MongoDB lazily (safe for Vercel serverless cold starts and for /api/health).
-// connectDB() caches its promise, so this runs once per instance.
 app.use(async (req, res, next) => {
   if (req.path === "/health" || req.path === "/api/health") return next();
   try {
@@ -33,16 +33,19 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Routes (includes GET /api/health -> { status: "ok" })
+app.get("/", (req, res) => {
+  res.send("hello smart waste");
+});
+
 app.use("/api", routes);
 
-// 404 + centralised error handling
 app.use(notFound);
 app.use(errorHandler);
 
-// Only listen when run directly (`node api/server.js` / `npm run server`).
-// On Vercel, `require.main` is not this module, so the exported app is used as a serverless handler.
-if (require.main === module) {
+const isDirectRun =
+  process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+
+if (isDirectRun) {
   const PORT = process.env.PORT || 5000;
   connectDB()
     .then(() => console.log("MongoDB connection attempted"))
@@ -56,5 +59,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = app;
-module.exports.default = app;
+export default app;

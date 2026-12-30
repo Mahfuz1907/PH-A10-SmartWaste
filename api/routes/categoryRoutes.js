@@ -1,16 +1,18 @@
-const express = require('express');
-const categoryController = require('../controllers/categoryController');
-const { requireAuth, requireRole } = require('../middleware/auth');
+import { Router } from "express";
+import {
+  createCategory,
+  deleteCategory,
+  getCategories,
+  getCategoryById,
+  updateCategory,
+} from "../controllers/categoryController.js";
 
-const router = express.Router();
+const router = Router();
 
-// Public reads
-router.get('/', categoryController.getCategories);
-router.get('/:id', categoryController.getCategoryById);
+router.get("/", getCategories);
+router.get("/:id", getCategoryById);
+router.post("/", createCategory);
+router.patch("/:id", updateCategory);
+router.delete("/:id", deleteCategory);
 
-// Admin-only writes
-router.post('/', requireAuth, requireRole('admin'), categoryController.createCategory);
-router.put('/:id', requireAuth, requireRole('admin'), categoryController.updateCategory);
-router.delete('/:id', requireAuth, requireRole('admin'), categoryController.deleteCategory);
-
-module.exports = router;
+export default router;
