@@ -1,6 +1,8 @@
 import { Router } from "express";
+import adminRoutes from "./adminRoutes.js";
 import areaRoutes from "./areaRoutes.js";
 import categoryRoutes from "./categoryRoutes.js";
+import customerRoutes from "./customerRoutes.js";
 import operatorRoutes from "./operatorRoutes.js";
 import requestRoutes from "./requestRoutes.js";
 
@@ -10,8 +12,10 @@ router.get("/health", (req, res) => {
   res.status(200).json({ status: "ok" });
 });
 
+router.use("/admin", adminRoutes);
 router.use("/areas", areaRoutes);
 router.use("/categories", categoryRoutes);
+router.use("/customer", customerRoutes);
 router.use("/operators", operatorRoutes);
 router.use("/requests", requestRoutes);
 

@@ -21,6 +21,37 @@ function pad2(value) {
   return String(value).padStart(2, "0");
 }
 
+/** One waste category line on a (multi-category) customer pickup request. */
+const requestItemSchema = new mongoose.Schema(
+  {
+    category: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Category",
+      required: true,
+    },
+    // Snapshot of the category name/price at booking time.
+    categoryName: { type: String, trim: true, default: "" },
+    estimatedWeightKg: {
+      type: Number,
+      default: 0,
+      min: [0, "Estimated weight cannot be negative"],
+    },
+    unitPriceSnapshot: {
+      type: Number,
+      default: 0,
+      min: [0, "Unit price cannot be negative"],
+    },
+    estimatedPrice: {
+      type: Number,
+      default: 0,
+      min: [0, "Estimated price cannot be negative"],
+    },
+    description: { type: String, trim: true, default: "" },
+    imageUrl: { type: String, trim: true, default: "" },
+  },
+  { _id: false }
+);
+
 const collectionRequestSchema = new mongoose.Schema(
   {
     // Auto-generated on create, e.g. REQ-20261230-4821 (unique).
@@ -65,6 +96,42 @@ const collectionRequestSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: [0, "Estimated price cannot be negative"],
+    },
+    // Multi-category customer requests: per-category lines with price
+    // snapshots. Top-level category/estimatedWeightKg/estimatedPrice above
+    // mirror the first item / totals so existing admin tooling keeps working.
+    items: {
+      type: [requestItemSchema],
+      default: [],
+    },
+    preferredDate: {
+      type: Date,
+    },
+    preferredTimeSlot: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    instructions: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    // Recorded at collection time (used by admin overview waste totals).
+    actualWeightKg: {
+      type: Number,
+      min: [0, "Actual weight cannot be negative"],
+    },
+    // Final fee confirmed at/after collection (falls back to the estimate).
+    finalPrice: {
+      type: Number,
+      min: [0, "Final price cannot be negative"],
+    },
+    // Operator/collection notes recorded after pickup.
+    collectionNotes: {
+      type: String,
+      trim: true,
+      default: "",
     },
     // Assigned operator (a User with role "operator"), once approved/assigned.
     operator: {

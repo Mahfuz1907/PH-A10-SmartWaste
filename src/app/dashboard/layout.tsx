@@ -1,6 +1,14 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { Sidebar } from "@/components/layout/Sidebar";
+
+export const metadata: Metadata = {
+  title: {
+    default: "My Dashboard",
+    template: "%s | Smart Waste Collection & Recycling Platform",
+  },
+};
 
 const items = [
   { href: "/dashboard", label: "Overview" },
@@ -14,7 +22,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <div className="container flex gap-6 py-6">
       <Sidebar title="Customer Dashboard" items={items} />
-      <div className="flex-1">{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }

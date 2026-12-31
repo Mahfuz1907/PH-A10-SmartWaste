@@ -1,13 +1,13 @@
+// Load .env / .env.local BEFORE any DB or route module is evaluated.
+import "./config/env.js";
+
 import express from "express";
 import cors from "cors";
-import dotenv from "dotenv";
 import { fileURLToPath } from "url";
 
 import connectDB from "./config/db.js";
 import routes from "./routes/index.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
-
-dotenv.config({ path: process.env.DOTENV_PATH || undefined });
 
 const app = express();
 
