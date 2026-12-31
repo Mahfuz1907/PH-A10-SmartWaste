@@ -13,15 +13,19 @@ export interface SidebarItem {
 interface SidebarProps {
   title?: string;
   items: SidebarItem[];
+  /** Hrefs that should only highlight on exact pathname match (e.g. section roots like /dashboard). */
+  exactHrefs?: string[];
 }
 
 /** Simple sidebar used by the customer / operator / admin section layouts. */
-export function Sidebar({ title = "Dashboard", items }: SidebarProps) {
+export function Sidebar({ title = "Dashboard", items, exactHrefs }: SidebarProps) {
   const pathname = usePathname() ?? "";
 
   function isActiveItem(href: string): boolean {
-    // Exact match only for the section root (e.g. /admin); nested routes
-    // also match their children (e.g. /admin/categories/*).
+    // Exact match only for the section root (e.g. /admin, or /dashboard when
+    // passed via exactHrefs); nested routes also match their children
+    // (e.g. /dashboard/requests/* highlights "My Requests").
+    if (exactHrefs?.includes(href)) return pathname === href;
     if (href === "/admin") return pathname === href;
     return pathname === href || pathname.startsWith(`${href}/`);
   }
