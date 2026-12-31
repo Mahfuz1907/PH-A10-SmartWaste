@@ -3,9 +3,12 @@ import mongoose from "mongoose";
 export const REQUEST_STATUSES = [
   "PENDING",
   "APPROVED",
-  "REJECTED",
+  "SCHEDULED",
   "IN_PROGRESS",
+  "COLLECTED",
+  "AWAITING_PAYMENT",
   "COMPLETED",
+  "REJECTED",
   "CANCELLED",
 ];
 
@@ -35,6 +38,11 @@ const requestItemSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: [0, "Estimated weight cannot be negative"],
+    },
+    // Recorded by the operator at collection time.
+    actualWeightKg: {
+      type: Number,
+      min: [0, "Actual weight cannot be negative"],
     },
     unitPriceSnapshot: {
       type: Number,
@@ -129,6 +137,23 @@ const collectionRequestSchema = new mongoose.Schema(
     },
     // Operator/collection notes recorded after pickup.
     collectionNotes: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    // Operator-confirmed pickup schedule + collection proof/date.
+    scheduledDate: {
+      type: Date,
+    },
+    scheduledTimeSlot: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    collectionDate: {
+      type: Date,
+    },
+    collectionProofImageUrl: {
       type: String,
       trim: true,
       default: "",
