@@ -3,7 +3,6 @@ import "./config/env.js";
 
 import express from "express";
 import cors from "cors";
-import { fileURLToPath } from "url";
 
 import connectDB from "./config/db.js";
 import routes from "./routes/index.js";
@@ -42,10 +41,9 @@ app.use("/api", routes);
 app.use(notFound);
 app.use(errorHandler);
 
-const isDirectRun =
-  process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
-
-if (isDirectRun) {
+// Only listen outside Vercel (local development). On Vercel the exported
+// app is used as a serverless function (see api/index.js + vercel.json).
+if (!process.env.VERCEL) {
   const PORT = process.env.PORT || 5000;
   connectDB()
     .then(() => console.log("MongoDB connection attempted"))
