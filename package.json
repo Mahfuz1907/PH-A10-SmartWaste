@@ -8,8 +8,8 @@
     "start": "next start",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx || true",
     "dev:mongo": "node scripts/dev-mongo.mjs",
-    "server": "node api/server.js",
-    "server:dev": "node --watch api/server.js",
+    "server": "node server/server.js",
+    "server:dev": "node --watch server/server.js",
     "dev:all": "concurrently \"npm run dev\" \"npm run server:dev\""
   },
   "dependencies": {

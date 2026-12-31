@@ -1,6 +1,6 @@
 "use client";
 
-// Placeholder AI chat widget. Wire to POST /api/ai/chat (api/controllers/aiController.js)
+// Placeholder AI chat widget. Wire to POST /api/ai/chat (server/controllers/aiController.js)
 // once the Gemini integration is implemented. Rendered from the root layout.
 export function ChatWidget() {
   return (
