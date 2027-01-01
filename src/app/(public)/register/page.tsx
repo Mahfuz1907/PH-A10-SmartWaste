@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -124,6 +124,20 @@ export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get("error");
+    if (!oauthError) return;
+
+    const description = params.get("error_description");
+    setFormStatus({
+      type: "error",
+      message:
+        description ||
+        "Google sign-up could not be completed. Please try again.",
+    });
+  }, []);
+
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const { name, value } = event.target;
     const field = name as keyof RegisterValues;
@@ -152,26 +166,14 @@ export default function RegisterPage() {
     setIsLoading(true);
 
     try {
-      // Demo only: log the submitted data to the browser console.
-      // TODO: remove this console.log (especially the password) before production.
-      const formData = {
-        name: values.name.trim(),
-        email: values.email.trim(),
-        password: values.password,
-        phone: values.phone.trim(),
-        role: "customer",
-      };
-      console.log("Register form data:", formData);
-
       // Better Auth email sign-up. `phone` is an additional field (see
       // src/lib/auth.ts); `role` is server-controlled (input: false, defaults
       // to "customer"), so it is intentionally not sent from the client.
       const { data, error } = await signUp.email({
-        name: formData.name,
-        email: formData.email,
-        password: formData.password,
-        phone: formData.phone,
-        role: "customer",
+        name: values.name.trim(),
+        email: values.email.trim(),
+        password: values.password,
+        phone: values.phone.trim(),
       });
 
       if (error) {
@@ -189,12 +191,13 @@ export default function RegisterPage() {
 
       setFormStatus({
         type: "success",
-        message: "Registration successful! You can now head to Login.",
+        message: "Account created! Redirecting to your dashboard…",
       });
       setValues((prev) => ({ ...prev, password: "" }));
 
       if (data) {
         router.push("/dashboard");
+        router.refresh();
       }
     } catch (submitError) {
       console.error("Sign-up failed:", submitError);
@@ -209,29 +212,52 @@ export default function RegisterPage() {
   }
 
   async function handleGoogleSignIn() {
-    console.log("Google sign in button clicked");
     if (isLoading) return;
 
-    // TODO: Integrate Better Auth Google social sign-in here
-    // e.g. await authClient.signIn.social({ provider: "google", callbackURL: "/dashboard" })
+    setFormStatus(null);
+    setIsLoading(true);
 
-    const data = await signIn.social({
-      provider: "google",
-    });
+    try {
+      const { data, error } = await signIn.social({
+        provider: "google",
+        callbackURL: "/auth/callback",
+        newUserCallbackURL: "/dashboard",
+        errorCallbackURL: "/register?error=oauth",
+      });
 
-    if (data) {
+      if (error) {
+        setFormStatus({
+          type: "error",
+          message:
+            error.message || "Google sign-up failed. Please try again.",
+        });
+        setIsLoading(false);
+        return;
+      }
+
+      if (data?.url) {
+        setFormStatus({
+          type: "success",
+          message: "Redirecting to Google sign-in…",
+        });
+        return;
+      }
+
       setFormStatus({
         type: "success",
-        message: "Registration successful! You can now head to Login.",
+        message: "Sign-in successful! Redirecting to your dashboard…",
       });
-      router.push("/dashboard");
+      router.push("/auth/callback");
+      router.refresh();
+    } catch (oauthError) {
+      console.error("Google sign-up failed:", oauthError);
+      setFormStatus({
+        type: "error",
+        message:
+          "Something went wrong while starting Google sign-up. Please try again.",
+      });
+      setIsLoading(false);
     }
-
-    setFormStatus({
-      type: "error",
-      message:
-        "Google sign-up is not wired yet — Better Auth integration coming soon.",
-    });
   }
 
   const fieldErrorClass = (field: keyof RegisterValues) =>

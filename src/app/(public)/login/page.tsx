@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -100,6 +100,20 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const router = useRouter();
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get("error");
+    if (!oauthError) return;
+
+    const description = params.get("error_description");
+    setFormStatus({
+      type: "error",
+      message:
+        description ||
+        "Google sign-in could not be completed. Please try again.",
+    });
+  }, []);
+
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     const { name, value } = event.target;
     const field = name as keyof LoginValues;
@@ -128,25 +142,17 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      // Demo only: log all submitted form values to the browser console.
-      // TODO: remove this console.log (especially the password) before production.
-      const formData = {
-        email: values.email.trim(),
-        password: values.password,
-      };
-      console.log("Login form data:", formData);
+      const email = values.email.trim();
 
       // Better Auth email login. On success, redirect by user role:
       // customer -> /dashboard, operator -> /operator/dashboard, admin -> /admin/dashboard
       const { data, error } = await signIn.email({
-        email: values.email.trim(),
+        email,
         password: values.password,
         rememberMe: true,
       });
 
       if (error || !data?.user) {
-        // TEMP: log the full error response while debugging login failures.
-        console.error("Login error response:", error);
         setFormStatus({
           type: "error",
           message: error?.message || "Invalid email or password. Please try again.",
@@ -174,29 +180,51 @@ export default function LoginPage() {
   }
 
   async function handleGoogleLogin() {
-    console.log("google login clicked");
+    if (isLoading) return;
 
-    // TODO: Integrate Better Auth Google login here
-    // e.g. await signIn.social({ provider: "google", callbackURL: "/dashboard" })
+    setFormStatus(null);
+    setIsLoading(true);
 
-    const data = await signIn.social({
-      provider: "google",
-    });
-
-    if (data) {
-      setFormStatus({
-        type: "success",
-        message: "Registration successful! You can now head to Login.",
+    try {
+      const { data, error } = await signIn.social({
+        provider: "google",
+        callbackURL: "/auth/callback",
+        errorCallbackURL: "/login?error=oauth",
       });
 
-      router.push("/dashboard");
-    }
+      if (error) {
+        setFormStatus({
+          type: "error",
+          message:
+            error.message || "Google sign-in failed. Please try again.",
+        });
+        setIsLoading(false);
+        return;
+      }
 
-    setFormStatus({
-      type: "error",
-      message:
-        "Google login is not wired yet — Better Auth integration coming soon.",
-    });
+      if (data?.url) {
+        setFormStatus({
+          type: "success",
+          message: "Redirecting to Google sign-in…",
+        });
+        return;
+      }
+
+      setFormStatus({
+        type: "success",
+        message: "Login successful! Redirecting to your dashboard…",
+      });
+      router.push("/auth/callback");
+      router.refresh();
+    } catch (oauthError) {
+      console.error("Google login failed:", oauthError);
+      setFormStatus({
+        type: "error",
+        message:
+          "Something went wrong while starting Google sign-in. Please try again.",
+      });
+      setIsLoading(false);
+    }
   }
 
   const fieldErrorClass = (field: keyof LoginValues) =>

@@ -8,10 +8,10 @@ import Area from "../models/Area.js";
 import Category from "../models/Category.js";
 import Payment from "../models/Payment.js";
 
-// NOTE: customer identity is currently taken from the `customerId` supplied
-// by the (Better Auth) logged-in frontend and scoped to that customer's own
-// records. TODO: enforce session/JWT auth middleware here once the Express
-// API verifies Better Auth sessions, so customerId can never be spoofed.
+// Customer identity comes from the authenticated session (req.user, set by
+// middleware/auth.js requireAuth/requireRole) and is scoped to that
+// customer's own records. A supplied customerId is only a fallback and must
+// match the session user (see resolveCustomerId).
 
 const WEIGHT_EXPR = { $ifNull: ["$actualWeightKg", "$estimatedWeightKg", 0] };
 const REVENUE_EXPR = { $ifNull: ["$finalPrice", "$estimatedPrice", 0] };
@@ -41,8 +41,10 @@ function populateRequest(query) {
 }
 
 // Statuses in which a customer may still cancel (before collection starts).
-// REQUESTED/SCHEDULED are accepted aliases from the customer-facing spec;
-// this system's stored lifecycle uses PENDING/APPROVED for those stages.
+// REQUESTED is accepted as a legacy alias for PENDING so existing DB records
+// behave consistently without requiring a migration.
+const PENDING_STATUSES = ["PENDING", "REQUESTED"];
+const SCHEDULED_STATUSES = ["SCHEDULED"];
 const CANCELLABLE_STATUSES = ["PENDING", "REQUESTED", "APPROVED", "SCHEDULED"];
 
 function toPublicCustomer(user) {
@@ -54,8 +56,39 @@ function toPublicCustomer(user) {
   return publicUser;
 }
 
-function resolveCustomerId(req) {
-  return req.query.customerId || req.body?.customerId;
+function resolveCustomerId(req, res) {
+  const sessionCustomerId = req.user?.id ? String(req.user.id) : null;
+  if (!sessionCustomerId) {
+    res.status(401).json({
+      success: false,
+      message: "Not authorized, no authenticated customer found",
+    });
+    return null;
+  }
+
+  const suppliedCustomerId =
+    req.query.customerId ?? req.body?.customerId ?? req.body?.customer;
+  if (
+    suppliedCustomerId !== undefined &&
+    suppliedCustomerId !== "" &&
+    String(suppliedCustomerId) !== sessionCustomerId
+  ) {
+    res.status(403).json({
+      success: false,
+      message: "Forbidden: you can only access your own records",
+    });
+    return null;
+  }
+
+  if (!isValidId(sessionCustomerId)) {
+    res.status(400).json({
+      success: false,
+      message: "A valid authenticated customer id is required",
+    });
+    return null;
+  }
+
+  return sessionCustomerId;
 }
 
 function handleCustomerError(error, res, next) {
@@ -87,13 +120,8 @@ async function findCustomer(customerId) {
 
 export async function getCustomerOverview(req, res, next) {
   try {
-    const customerId = req.query.customerId;
-    if (!isValidId(customerId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid customerId query parameter is required",
-      });
-    }
+    const customerId = resolveCustomerId(req, res);
+    if (!customerId) return;
 
     const customer = await findCustomer(customerId);
     if (!customer) {
@@ -109,10 +137,13 @@ export async function getCustomerOverview(req, res, next) {
     const [totalRequests, pendingRequests, scheduledPickups, completedCollections, wasteAgg, revenueAgg, statusAgg, recentRequests] =
       await Promise.all([
         CollectionRequest.countDocuments(baseFilter),
-        CollectionRequest.countDocuments({ ...baseFilter, status: "PENDING" }),
         CollectionRequest.countDocuments({
           ...baseFilter,
-          status: { $in: ["APPROVED", "IN_PROGRESS"] },
+          status: { $in: PENDING_STATUSES },
+        }),
+        CollectionRequest.countDocuments({
+          ...baseFilter,
+          status: { $in: SCHEDULED_STATUSES },
         }),
         CollectionRequest.countDocuments({ ...baseFilter, status: "COMPLETED" }),
         CollectionRequest.aggregate([
@@ -135,6 +166,7 @@ export async function getCustomerOverview(req, res, next) {
     const countByStatus = new Map(
       statusAgg.map((entry) => [entry._id, entry.count])
     );
+    const legacyRequestedCount = countByStatus.get("REQUESTED") ?? 0;
 
     return res.status(200).json({
       success: true,
@@ -149,7 +181,9 @@ export async function getCustomerOverview(req, res, next) {
       recentRequests,
       statusOverview: REQUEST_STATUSES.map((status) => ({
         status,
-        count: countByStatus.get(status) ?? 0,
+        count:
+          (countByStatus.get(status) ?? 0) +
+          (status === "PENDING" ? legacyRequestedCount : 0),
       })),
     });
   } catch (error) {
@@ -160,7 +194,8 @@ export async function getCustomerOverview(req, res, next) {
 export async function createCustomerRequest(req, res, next) {
   try {
     const body = req.body ?? {};
-    const customerId = body.customerId || body.customer;
+    const customerId = resolveCustomerId(req, res);
+    if (!customerId) return;
     const { address, areaId, preferredDate, preferredTimeSlot, instructions } = body;
 
     // Multi-category payload; also tolerate common alternate key names and a
@@ -351,13 +386,8 @@ export async function createCustomerRequest(req, res, next) {
 
 export async function getCustomerRequests(req, res, next) {
   try {
-    const customerId = resolveCustomerId(req);
-    if (!isValidId(customerId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid customerId query parameter is required",
-      });
-    }
+    const customerId = resolveCustomerId(req, res);
+    if (!customerId) return;
 
     const customer = await findCustomer(customerId);
     if (!customer) {
@@ -402,14 +432,8 @@ export async function getCustomerRequests(req, res, next) {
 }
 
 async function findOwnRequest(req, res) {
-  const customerId = resolveCustomerId(req);
-  if (!isValidId(customerId)) {
-    res.status(400).json({
-      success: false,
-      message: "A valid customerId is required",
-    });
-    return null;
-  }
+  const customerId = resolveCustomerId(req, res);
+  if (!customerId) return null;
   if (!isValidId(req.params.id)) {
     res.status(400).json({
       success: false,
@@ -498,13 +522,8 @@ export async function cancelCustomerRequest(req, res, next) {
 
 export async function getCustomerPayments(req, res, next) {
   try {
-    const customerId = resolveCustomerId(req);
-    if (!isValidId(customerId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid customerId query parameter is required",
-      });
-    }
+    const customerId = resolveCustomerId(req, res);
+    if (!customerId) return;
 
     const customer = await findCustomer(customerId);
     if (!customer) {
@@ -548,13 +567,8 @@ export async function getCustomerPayments(req, res, next) {
 
 export async function getCustomerProfile(req, res, next) {
   try {
-    const customerId = resolveCustomerId(req);
-    if (!isValidId(customerId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid customerId query parameter is required",
-      });
-    }
+    const customerId = resolveCustomerId(req, res);
+    if (!customerId) return;
 
     const customer = await findCustomer(customerId);
     if (!customer) {
@@ -589,13 +603,8 @@ export async function getCustomerProfile(req, res, next) {
 
 export async function updateCustomerProfile(req, res, next) {
   try {
-    const customerId = resolveCustomerId(req);
-    if (!isValidId(customerId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid customerId is required",
-      });
-    }
+    const customerId = resolveCustomerId(req, res);
+    if (!customerId) return;
 
     const customer = await findCustomer(customerId);
     if (!customer) {

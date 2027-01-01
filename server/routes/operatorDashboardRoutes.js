@@ -10,8 +10,12 @@ import {
   saveOperatorRecycling,
   scheduleOperatorRequest,
 } from "../controllers/operatorDashboardController.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = Router();
+
+// Operator endpoints are scoped to the logged-in operator's own records.
+router.use(requireAuth, requireRole("operator"));
 
 router.get("/overview", getOperatorOverview);
 router.get("/requests", getOperatorRequests);

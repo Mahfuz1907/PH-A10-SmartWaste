@@ -73,6 +73,19 @@ export default function DashboardPaymentsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [viewingPayment, setViewingPayment] = useState<CustomerPayment | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
+
+  // Gateway return notice (?payment=success|failed|cancelled).
+  useEffect(() => {
+    const outcome = new URLSearchParams(window.location.search).get("payment");
+    if (outcome === "success") {
+      setPaymentNotice("Payment successful — thank you! Your payment is being confirmed.");
+    } else if (outcome === "failed") {
+      setPaymentNotice("Payment failed. Please retry from the request details page.");
+    } else if (outcome === "cancelled") {
+      setPaymentNotice("Payment was cancelled. You can retry anytime from the request details.");
+    }
+  }, []);
 
   useEffect(() => {
     if (!isPending && !session?.user) {
@@ -126,6 +139,22 @@ export default function DashboardPaymentsPage() {
       <p className="mt-2 text-muted-foreground">
         Your collection payment history and transaction details.
       </p>
+
+      {paymentNotice ? (
+        <Alert
+          className={cn(
+            "mt-6",
+            paymentNotice.startsWith("Payment successful") &&
+              "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+          )}
+          variant={paymentNotice.startsWith("Payment successful") ? "default" : "destructive"}
+        >
+          <AlertTitle>
+            {paymentNotice.startsWith("Payment failed") ? "Payment failed" : "Payment update"}
+          </AlertTitle>
+          <AlertDescription>{paymentNotice}</AlertDescription>
+        </Alert>
+      ) : null}
 
       {error ? (
         <Alert variant="destructive" className="mt-6">

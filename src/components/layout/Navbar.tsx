@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Bell,
+  BellRing,
   ChevronDown,
   Home,
   Info,
@@ -37,11 +39,18 @@ import {
 import {
   clearToken,
   getDashboardPath,
+  getProfilePath,
   signOut,
   useSession,
   type SessionUser,
   type UserRole,
 } from "@/lib/auth-client";
+import {
+  getNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  type AppNotification,
+} from "@/lib/actions/notification";
 import { cn } from "@/lib/utils";
 
 interface NavLink {
@@ -135,6 +144,174 @@ function UserAvatar({
   );
 }
 
+function formatNotificationDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+/** Bell with unread badge + dropdown of the signed-in user's notifications. */
+function NotificationBell({ userRole }: { userRole?: string }) {
+  const router = useRouter();
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      const data = await getNotifications();
+      setNotifications(data);
+    } catch {
+      // Keep the last known list on transient failures.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadNotifications();
+    const interval = setInterval(() => {
+      void loadNotifications();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [loadNotifications]);
+
+  async function handleNotificationClick(notification: AppNotification) {
+    setNotifications((prev) =>
+      prev.map((n) => (n._id === notification._id ? { ...n, isRead: true } : n))
+    );
+    void markNotificationRead(notification._id).catch(() => {});
+
+    const requestId =
+      notification.request && typeof notification.request === "object"
+        ? notification.request._id
+        : notification.request;
+    setOpen(false);
+    if (requestId) {
+      const role = (userRole || "").toLowerCase();
+      router.push(
+        role === "operator"
+          ? `/operator/requests/${requestId}`
+          : role === "admin"
+            ? "/admin/requests"
+            : `/dashboard/requests/${requestId}`
+      );
+    }
+  }
+
+  async function handleMarkAllRead() {
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    try {
+      await markAllNotificationsRead();
+    } catch {
+      void loadNotifications();
+    }
+  }
+
+  return (
+    <DropdownMenu
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (nextOpen) {
+          setIsLoading(true);
+          void loadNotifications().finally(() => setIsLoading(false));
+        }
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={
+            unreadCount > 0
+              ? `Notifications, ${unreadCount} unread`
+              : "Notifications"
+          }
+        >
+          <Bell className="h-5 w-5" aria-hidden="true" />
+          {unreadCount > 0 ? (
+            <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          ) : null}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80 max-w-[90vw] p-0">
+        <div className="flex items-center justify-between border-b px-4 py-3">
+          <span className="text-sm font-semibold">Notifications</span>
+          {unreadCount > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-auto px-2 py-1 text-xs"
+              onClick={() => void handleMarkAllRead()}
+            >
+              Mark all read
+            </Button>
+          ) : null}
+        </div>
+
+        {isLoading ? (
+          <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+            Loading notifications…
+          </p>
+        ) : notifications.length === 0 ? (
+          <div className="flex flex-col items-center px-4 py-8 text-center">
+            <BellRing className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+            <p className="mt-3 text-sm font-medium">No notifications yet</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Updates about your requests will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="max-h-80 overflow-y-auto">
+            {notifications.map((notification) => (
+              <DropdownMenuItem
+                key={notification._id}
+                className="cursor-pointer items-start gap-2.5 px-4 py-3"
+                onSelect={(event) => {
+                  event.preventDefault();
+                  void handleNotificationClick(notification);
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                    notification.isRead ? "bg-transparent" : "bg-emerald-600"
+                  )}
+                />
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      "block truncate text-sm",
+                      !notification.isRead && "font-semibold"
+                    )}
+                  >
+                    {notification.title}
+                  </span>
+                  <span className="line-clamp-2 block text-xs text-muted-foreground">
+                    {notification.message}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                    {formatNotificationDate(notification.createdAt)}
+                  </span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </div>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
   const pathname = usePathname();
   const router = useRouter();
@@ -179,10 +356,7 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
   }, [pathname]);
 
   const dashboardHref = getDashboardPath(user?.role);
-  const profileHref =
-    normalizeRole(user?.role) === "customer"
-      ? "/dashboard/profile"
-      : dashboardHref;
+  const profileHref = getProfilePath(user?.role);
 
   function isActiveLink(href: string): boolean {
     if (href === "/") return pathname === "/";
@@ -346,6 +520,8 @@ export function Navbar({ user: controlledUser, onSignOut }: NavbarProps = {}) {
               </Button>
             </div>
           )}
+
+          {isLoggedIn && user ? <NotificationBell userRole={user.role} /> : null}
 
           {/* Mobile / tablet: hamburger drawer */}
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>

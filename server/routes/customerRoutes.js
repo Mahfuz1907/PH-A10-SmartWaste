@@ -9,8 +9,12 @@ import {
   getCustomerRequests,
   updateCustomerProfile,
 } from "../controllers/customerController.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = Router();
+
+// Customer-scoped endpoints require an authenticated customer session/token.
+router.use(requireAuth, requireRole("customer"));
 
 router.get("/overview", getCustomerOverview);
 router.post("/requests", createCustomerRequest);

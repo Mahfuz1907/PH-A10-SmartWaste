@@ -16,6 +16,7 @@ const items = [
   { href: "/admin/operators", label: "Operators" },
   { href: "/admin/areas", label: "Areas" },
   { href: "/admin/requests", label: "Requests" },
+  { href: "/admin/profile", label: "Profile" },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {

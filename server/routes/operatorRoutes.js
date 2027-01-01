@@ -6,14 +6,16 @@ import {
   getOperators,
   updateOperator,
 } from "../controllers/operatorController.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = Router();
 
+// Admin-only: operator account management (incl. creation) requires an
+// authenticated admin session/token.
+router.use(requireAuth, requireRole("admin"));
+
 router.get("/", getOperators);
 router.get("/:id", getOperatorById);
-// TODO: once JWT auth is wired, enforce `requireAuth + requireRole("admin")`
-// here so only Admin can create Operator accounts:
-// router.post("/", requireAuth, requireRole("admin"), createOperator);
 router.post("/", createOperator);
 router.patch("/:id", updateOperator);
 router.delete("/:id", deleteOperator);

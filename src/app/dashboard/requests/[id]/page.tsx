@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Ban,
   Check,
+  CreditCard,
   Loader2,
   Recycle,
   Truck,
@@ -34,6 +35,7 @@ import {
   getCustomerRequestById,
   type CustomerRequestDetail,
 } from "@/lib/actions/customer";
+import { initiatePayment } from "@/lib/actions/payment";
 import { cn } from "@/lib/utils";
 
 const CANCELLABLE_STATUSES = ["PENDING", "REQUESTED", "APPROVED", "SCHEDULED"];
@@ -120,6 +122,9 @@ export default function RequestDetailsPage({
   const [error, setError] = useState<string | null>(null);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isPaying, setIsPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isPending && !session?.user) {
@@ -148,6 +153,36 @@ export default function RequestDetailsPage({
   useEffect(() => {
     if (userId) void loadRequest();
   }, [loadRequest, userId]);
+
+  // Payment gateway return notices (?payment=success|failed|cancelled).
+  useEffect(() => {
+    const outcome = new URLSearchParams(window.location.search).get("payment");
+    if (outcome === "success") {
+      setPaymentNotice("Payment successful — thank you! Your payment is being confirmed.");
+    } else if (outcome === "failed") {
+      setPaymentNotice("Payment failed. Please retry using Pay Now below.");
+    } else if (outcome === "cancelled") {
+      setPaymentNotice("Payment was cancelled. You can retry anytime.");
+    }
+  }, []);
+
+  async function handlePayNow() {
+    if (isPaying) return;
+    setPayError(null);
+    setIsPaying(true);
+    try {
+      const result = await initiatePayment(id);
+      window.location.href = result.paymentUrl;
+    } catch (payError) {
+      console.error("Payment initiation failed:", payError);
+      setPayError(
+        payError instanceof Error
+          ? payError.message
+          : "Payment could not be started. Please try again."
+      );
+      setIsPaying(false);
+    }
+  }
 
   async function handleConfirmCancel() {
     if (!userId || isCancelling) return;
@@ -289,6 +324,20 @@ export default function RequestDetailsPage({
           </Button>
         ) : null}
       </div>
+
+      {paymentNotice ? (
+        <Alert
+          className={cn(
+            "mt-6",
+            paymentNotice.startsWith("Payment successful") &&
+              "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+          )}
+          variant={paymentNotice.startsWith("Payment successful") ? "default" : "destructive"}
+        >
+          <AlertTitle>{paymentNotice.startsWith("Payment failed") ? "Payment failed" : "Payment update"}</AlertTitle>
+          <AlertDescription>{paymentNotice}</AlertDescription>
+        </Alert>
+      ) : null}
 
       {request.status === "REJECTED" && request.rejectionReason ? (
         <Alert variant="destructive" className="mt-6">
@@ -526,6 +575,43 @@ export default function RequestDetailsPage({
                   </dd>
                 </div>
               </dl>
+
+              {request.paymentStatus === "PAID" ? (
+                <p className="mt-4 flex items-center gap-1.5 border-t pt-4 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  Paid in full — thank you!
+                </p>
+              ) : request.status !== "REJECTED" && request.status !== "CANCELLED" ? (
+                <div className="mt-4 border-t pt-4">
+                  <Button
+                    type="button"
+                    onClick={() => void handlePayNow()}
+                    disabled={isPaying}
+                    className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
+                  >
+                    {isPaying ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                        Redirecting to payment…
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard className="mr-2 h-4 w-4" aria-hidden="true" />
+                        {request.paymentStatus === "FAILED" || request.paymentStatus === "PENDING"
+                          ? "Retry Payment"
+                          : "Pay Now"}{" "}
+                        · ৳
+                        {Number(
+                          request.finalCollectionFee ?? request.finalPrice ?? request.estimatedPrice
+                        ).toFixed(2)}
+                      </>
+                    )}
+                  </Button>
+                  {payError ? (
+                    <p className="mt-2 text-sm text-destructive">{payError}</p>
+                  ) : null}
+                </div>
+              ) : null}
             </CardContent>
           </Card>
 

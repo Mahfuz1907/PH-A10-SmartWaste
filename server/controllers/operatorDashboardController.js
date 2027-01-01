@@ -10,10 +10,10 @@ import RecyclingRecord, {
   RECYCLING_RECORD_STATUSES,
 } from "../models/RecyclingRecord.js";
 
-// NOTE: operator identity is currently taken from the `operatorId` supplied
-// by the (Better Auth) logged-in frontend and scoped to that operator's own
-// assigned requests. TODO: enforce session/JWT auth middleware here once the
-// Express API verifies Better Auth sessions, so operatorId can never be spoofed.
+// Operator identity comes from the authenticated session (req.user, set by
+// middleware/auth.js requireAuth/requireRole) and is scoped to that
+// operator's own assigned requests. A supplied operatorId is only a fallback
+// and must match the session user (see resolveOperatorId/requireOperatorId).
 
 const MONTH_NAMES = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -71,15 +71,36 @@ async function findOperator(operatorId) {
 }
 
 function requireOperatorId(req, res) {
-  const operatorId = req.query.operatorId;
-  if (!isValidId(operatorId)) {
-    res.status(400).json({
+  const sessionOperatorId = req.user?.id ? String(req.user.id) : null;
+  if (!sessionOperatorId) {
+    res.status(401).json({
       success: false,
-      message: "A valid operatorId query parameter is required",
+      message: "Not authorized, no authenticated operator found",
     });
     return null;
   }
-  return operatorId;
+
+  const suppliedOperatorId = req.query.operatorId ?? req.body?.operatorId;
+  if (
+    suppliedOperatorId !== undefined &&
+    suppliedOperatorId !== "" &&
+    String(suppliedOperatorId) !== sessionOperatorId
+  ) {
+    res.status(403).json({
+      success: false,
+      message: "Forbidden: you can only access your own assigned records",
+    });
+    return null;
+  }
+
+  if (!isValidId(sessionOperatorId)) {
+    res.status(400).json({
+      success: false,
+      message: "A valid authenticated operator id is required",
+    });
+    return null;
+  }
+  return sessionOperatorId;
 }
 
 export async function getOperatorOverview(req, res, next) {
@@ -272,10 +293,6 @@ export async function getOperatorRequests(req, res, next) {
 // is scoped to requests where request.operator === logged-in operatorId).
 // ---------------------------------------------------------------------------
 
-function resolveOperatorId(req) {
-  return req.query.operatorId || req.body?.operatorId;
-}
-
 function serializeOperatorRequest(request) {
   const plain =
     request && typeof request.toObject === "function"
@@ -293,14 +310,8 @@ function serializeOperatorRequest(request) {
  * response and returns null when invalid/missing/not owned.
  */
 async function findOwnAssignedRequest(req, res) {
-  const operatorId = resolveOperatorId(req);
-  if (!isValidId(operatorId)) {
-    res.status(400).json({
-      success: false,
-      message: "A valid operatorId is required",
-    });
-    return null;
-  }
+  const operatorId = requireOperatorId(req, res);
+  if (!operatorId) return null;
   if (!isValidId(req.params.id)) {
     res.status(400).json({
       success: false,
@@ -724,13 +735,8 @@ export async function getRecyclingCenters(req, res, next) {
 
 export async function saveOperatorRecycling(req, res, next) {
   try {
-    const operatorId = resolveOperatorId(req);
-    if (!isValidId(operatorId)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid operatorId is required",
-      });
-    }
+    const operatorId = requireOperatorId(req, res);
+    if (!operatorId) return;
 
     const operator = await findOperator(operatorId);
     if (!operator) {

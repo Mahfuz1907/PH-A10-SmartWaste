@@ -1,12 +1,18 @@
-const express = require('express');
-const notificationController = require('../controllers/notificationController');
-const { requireAuth } = require('../middleware/auth');
+import { Router } from "express";
+import {
+  getMyNotifications,
+  markAllAsRead,
+  markAsRead,
+} from "../controllers/notificationController.js";
+import { requireAuth } from "../middleware/auth.js";
 
-const router = express.Router();
+const router = Router();
 
+// All notification endpoints are scoped to the authenticated user.
 router.use(requireAuth);
-router.get('/', notificationController.getMyNotifications);
-router.patch('/read-all', notificationController.markAllAsRead);
-router.patch('/:id/read', notificationController.markAsRead);
 
-module.exports = router;
+router.get("/", getMyNotifications);
+router.patch("/read-all", markAllAsRead);
+router.patch("/:id/read", markAsRead);
+
+export default router;

@@ -6,13 +6,16 @@ import {
   getAreas,
   updateArea,
 } from "../controllers/areaController.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = Router();
 
+const adminOnly = [requireAuth, requireRole("admin")];
+
 router.get("/", getAreas);
 router.get("/:id", getAreaById);
-router.post("/", createArea);
-router.patch("/:id", updateArea);
-router.delete("/:id", deleteArea);
+router.post("/", ...adminOnly, createArea);
+router.patch("/:id", ...adminOnly, updateArea);
+router.delete("/:id", ...adminOnly, deleteArea);
 
 export default router;

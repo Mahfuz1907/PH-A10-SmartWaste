@@ -8,8 +8,12 @@ import {
   reassignOperator,
   rejectRequest,
 } from "../controllers/requestController.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 const router = Router();
+
+// All mounted request routes are admin-facing (list/approve/reassign/...).
+router.use(requireAuth, requireRole("admin"));
 
 router.get("/", getRequests);
 router.get("/:id", getRequestById);

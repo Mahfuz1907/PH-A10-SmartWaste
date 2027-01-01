@@ -59,6 +59,18 @@ export function getDashboardPath(role?: string | null): string {
   }
 }
 
+/** Role-based profile route used by the Navbar dropdown and sidebars. */
+export function getProfilePath(role?: string | null): string {
+  switch (normalizeRole(role)) {
+    case "admin":
+      return "/admin/profile";
+    case "operator":
+      return "/operator/profile";
+    default:
+      return "/dashboard/profile";
+  }
+}
+
 /**
  * Decode a JWT payload for display-only claims (name/email/role/avatar) in the UI.
  * This is NOT verification — the Express API still verifies the token on every request.

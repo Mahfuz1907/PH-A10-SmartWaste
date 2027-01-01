@@ -211,9 +211,7 @@ export async function getOperatorById(req, res, next) {
   }
 }
 
-// TODO: Protect operator creation with an admin guard once JWT auth is wired:
-//   router.post("/", requireAuth, requireRole("admin"), createOperator)
-// Only Admin can create Operator accounts.
+// Admin-only (guarded by requireAuth + requireRole("admin") on /api/operators).
 export async function createOperator(req, res, next) {
   try {
     const { fullName, email, phone, temporaryPassword, isActive } = req.body ?? {};

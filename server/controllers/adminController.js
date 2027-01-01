@@ -17,6 +17,19 @@ const WEIGHT_EXPR = { $ifNull: ["$actualWeightKg", "$estimatedWeightKg", 0] };
 /** Revenue of a request: final price when recorded, else the estimate. */
 const REVENUE_EXPR = { $ifNull: ["$finalPrice", "$estimatedPrice", 0] };
 
+/**
+ * Workflow status aliases used for dashboard aggregates.
+ * Canonical DB statuses (see CollectionRequest.js REQUEST_STATUSES):
+ *   PENDING -> APPROVED -> SCHEDULED -> IN_PROGRESS -> COLLECTED -> AWAITING_PAYMENT -> COMPLETED
+ *
+ * - Legacy/external alias `REQUESTED` is counted alongside `PENDING` so
+ *   existing DB records remain accurate without requiring a migration.
+ * - `scheduledPickups` counts only `SCHEDULED` requests, matching the
+ *   customer dashboard's definition in customerController.js.
+ */
+const PENDING_STATUSES = ["PENDING", "REQUESTED"];
+const SCHEDULED_STATUSES = ["SCHEDULED"];
+
 function monthKey(year, month) {
   return `${year}-${String(month).padStart(2, "0")}`;
 }
@@ -75,9 +88,11 @@ export async function getAdminOverview(req, res, next) {
       User.countDocuments({ role: "customer" }),
       User.countDocuments({ role: "operator" }),
       CollectionRequest.countDocuments(),
-      CollectionRequest.countDocuments({ status: "PENDING" }),
       CollectionRequest.countDocuments({
-        status: { $in: ["APPROVED", "IN_PROGRESS"] },
+        status: { $in: PENDING_STATUSES },
+      }),
+      CollectionRequest.countDocuments({
+        status: { $in: SCHEDULED_STATUSES },
       }),
       CollectionRequest.countDocuments({ status: "COMPLETED" }),
       // Total waste collected: completed requests, actual ?? estimated weight.
@@ -194,9 +209,13 @@ export async function getAdminOverview(req, res, next) {
     const countByStatus = new Map(
       statusAgg.map((entry) => [entry._id, entry.count])
     );
+    // Fold legacy `REQUESTED` records into `PENDING` so totals match KPI cards.
+    const legacyRequestedCount = countByStatus.get("REQUESTED") ?? 0;
     const statusDistribution = REQUEST_STATUSES.map((status) => ({
       status,
-      count: countByStatus.get(status) ?? 0,
+      count:
+        (countByStatus.get(status) ?? 0) +
+        (status === "PENDING" ? legacyRequestedCount : 0),
     }));
 
     return res.status(200).json({

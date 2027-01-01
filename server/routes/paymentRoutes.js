@@ -1,18 +1,33 @@
-const express = require('express');
-const paymentController = require('../controllers/paymentController');
-const { requireAuth } = require('../middleware/auth');
+import { Router } from "express";
+import {
+  getMyPayments,
+  getPaymentByTransactionId,
+  handleCancel,
+  handleFail,
+  handleIpn,
+  handleSuccess,
+  initPayment,
+} from "../controllers/paymentController.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
-const router = express.Router();
+const router = Router();
 
-// SSLCommerz callback endpoints (no auth — verified via gateway/IPN in controller later)
-router.post('/success', paymentController.handleSuccess);
-router.post('/fail', paymentController.handleFail);
-router.post('/cancel', paymentController.handleCancel);
-router.post('/ipn', paymentController.handleIpn);
+// SSLCommerz browser/IPN callbacks (public — verified server-side in the
+// controller via the gateway validation API before anything is marked PAID).
+router.post("/success", handleSuccess);
+router.post("/fail", handleFail);
+router.post("/cancel", handleCancel);
+router.post("/ipn", handleIpn);
 
-// Authenticated endpoints
-router.post('/init', requireAuth, paymentController.initPayment);
-router.get('/mine', requireAuth, paymentController.getMyPayments);
-router.get('/:transactionId', requireAuth, paymentController.getPaymentByTransactionId);
+// Authenticated customer payment endpoints.
+router.post("/init", requireAuth, requireRole("customer"), initPayment);
+router.post("/initiate", requireAuth, requireRole("customer"), initPayment);
+router.get("/mine", requireAuth, requireRole("customer"), getMyPayments);
+router.get(
+  "/:transactionId",
+  requireAuth,
+  requireRole("customer"),
+  getPaymentByTransactionId
+);
 
-module.exports = router;
+export default router;

@@ -15,6 +15,7 @@ const items = [
   { href: "/operator/dashboard", label: "Overview" },
   { href: "/operator/requests", label: "Assigned Requests" },
   { href: "/operator/recycling", label: "Recycling" },
+  { href: "/operator/profile", label: "Profile" },
 ];
 
 export default function OperatorLayout({ children }: { children: ReactNode }) {
