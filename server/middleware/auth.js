@@ -1,15 +1,17 @@
 import jwt from "jsonwebtoken";
 
+import User from "../models/User.js";
+
 /**
  * Express auth middleware (ESM).
  *
  * `requireAuth` accepts either:
- *  1. `Authorization: Bearer <token>` — verified as a JWT with JWT_SECRET, or
- *  2. the Better Auth session cookie — verified by asking the Next.js server
- *     (same deployment) for the current session via /api/auth/get-session,
- *     forwarding the incoming Cookie header. This is how the active
- *     Better Auth login is honored by this separate Express server without
- *     sharing its internal session store.
+ *  1. `Authorization: Bearer <token>` — verified as a JWT with JWT_SECRET
+ *     (falling back to BETTER_AUTH_SECRET) and checked against the current
+ *     User record for authoritative role/isActive, or
+ *  2. the Better Auth session cookie — a transition fallback verified by
+ *     asking the Next.js server (same deployment) for the current session via
+ *     /api/auth/get-session, forwarding the incoming Cookie header.
  *
  * On success `req.user` is normalized to
  * `{ id, name, fullName, email, phone, role, ... }` with role lowercased
@@ -85,12 +87,37 @@ async function getSessionUserFromCookie(req) {
   }
 }
 
-function verifyBearerToken(req) {
+function resolveJwtSecret() {
+  return process.env.JWT_SECRET || process.env.BETTER_AUTH_SECRET || null;
+}
+
+async function verifyBearerToken(req) {
   const token = getBearerToken(req);
   if (!token) return { present: false, user: null };
-  if (!process.env.JWT_SECRET) return { present: true, user: null };
+  const secret = resolveJwtSecret();
+  if (!secret) return { present: true, user: null };
+
+  let claims;
   try {
-    return { present: true, user: normalizeUser(jwt.verify(token, process.env.JWT_SECRET)) };
+    claims = jwt.verify(token, secret);
+  } catch {
+    return { present: true, user: null };
+  }
+
+  const claimed = normalizeUser(claims);
+  if (!claimed?.id) return { present: true, user: null };
+
+  // Use the authoritative DB record so stale role/isActive claims in an
+  // existing JWT cannot bypass RBAC or deactivation checks.
+  try {
+    const fresh = await User.findById(claimed.id)
+      .select("name email phone role isActive")
+      .lean();
+    if (!fresh) return { present: true, user: null };
+    return {
+      present: true,
+      user: normalizeUser({ ...claims, ...fresh, id: String(fresh._id) }),
+    };
   } catch {
     return { present: true, user: null };
   }
@@ -114,13 +141,8 @@ export async function requireAuth(req, res, next) {
     return next();
   }
 
-  const bearer = verifyBearerToken(req);
-  if (bearer.present) {
-    if (!bearer.user) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Not authorized, token invalid or expired" });
-    }
+  const bearer = await verifyBearerToken(req);
+  if (bearer.present && bearer.user) {
     if (isDeactivatedUser(bearer.user)) {
       return deactivatedResponse(res, bearer.user);
     }
@@ -129,6 +151,8 @@ export async function requireAuth(req, res, next) {
     return next();
   }
 
+  // Transition fallback: honor the Better Auth session cookie when no valid
+  // Bearer token is available (e.g. before the first token sync completes).
   const sessionUser = await getSessionUserFromCookie(req);
   if (sessionUser) {
     if (isDeactivatedUser(sessionUser)) {
@@ -139,9 +163,12 @@ export async function requireAuth(req, res, next) {
     return next();
   }
 
-  return res
-    .status(401)
-    .json({ success: false, message: "Not authorized, no token provided" });
+  return res.status(401).json({
+    success: false,
+    message: bearer.present
+      ? "Not authorized, token invalid or expired"
+      : "Not authorized, no token provided",
+  });
 }
 
 /**
@@ -170,10 +197,9 @@ export function requireRole(...roles) {
 export async function optionalAuth(req, res, next) {
   if (req[AUTH_VERIFIED]) return next();
 
-  const bearer = verifyBearerToken(req);
-  if (bearer.present) {
-    req.user =
-      bearer.user && !isDeactivatedUser(bearer.user) ? bearer.user : undefined;
+  const bearer = await verifyBearerToken(req);
+  if (bearer.present && bearer.user) {
+    req.user = !isDeactivatedUser(bearer.user) ? bearer.user : undefined;
     req[AUTH_VERIFIED] = true;
     return next();
   }
