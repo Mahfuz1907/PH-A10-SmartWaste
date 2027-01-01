@@ -3,7 +3,7 @@
   "framework": "nextjs",
   "rewrites": [
     {
-      "source": "/api/(.*)",
+      "source": "/api/((?!auth).*)",
       "destination": "/api/index.js"
     }
   ],

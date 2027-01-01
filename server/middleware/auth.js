@@ -46,12 +46,24 @@ function normalizeUser(user) {
 }
 
 function resolveAuthBaseUrl() {
+  const deployedHost =
+    process.env.NEXT_PUBLIC_VERCEL_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL;
+  const deployedUrl = deployedHost
+    ? `https://${deployedHost.replace(/^https?:\/\//, "").replace(/\/$/, "")}`
+    : null;
   const configured =
     process.env.BETTER_AUTH_URL ||
     process.env.NEXT_PUBLIC_BETTER_AUTH_URL ||
     process.env.NEXT_PUBLIC_APP_URL;
+
+  // On Vercel, always verify cookies against the deployed Next.js origin so
+  // a stale localhost BETTER_AUTH_URL never sends /api/auth/get-session to
+  // the wrong host.
+  if (process.env.VERCEL && deployedUrl) return deployedUrl;
   if (configured) return configured.replace(/\/$/, "");
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  if (deployedUrl) return deployedUrl;
   return "http://localhost:3000";
 }
 

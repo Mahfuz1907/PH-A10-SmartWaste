@@ -4,11 +4,28 @@ import { inferAdditionalFields } from "better-auth/client/plugins";
 // never be bundled into the browser. `inferAdditionalFields` only needs its type.
 import type { auth } from "./auth";
 
-export const authClient = createAuthClient({
-  baseURL:
+function isLocalhostUrl(value: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(?::\d+)?\/?$/i.test(value);
+}
+
+function resolveAuthBaseUrl(): string | undefined {
+  const configured =
     process.env.NEXT_PUBLIC_BETTER_AUTH_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (typeof window !== "undefined" ? window.location.origin : undefined),
+    process.env.NEXT_PUBLIC_APP_URL;
+
+  if (typeof window === "undefined") return configured;
+
+  const origin = window.location.origin;
+  // On a deployed origin, ignore a stale localhost public auth URL so
+  // Better Auth requests always stay on the current frontend origin.
+  if (configured && isLocalhostUrl(configured) && !isLocalhostUrl(origin)) {
+    return origin;
+  }
+  return configured || origin;
+}
+
+export const authClient = createAuthClient({
+  baseURL: resolveAuthBaseUrl(),
   plugins: [inferAdditionalFields<typeof auth>()],
 });
 
